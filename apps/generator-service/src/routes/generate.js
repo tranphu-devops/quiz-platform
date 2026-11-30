@@ -95,6 +95,24 @@ async function finalizeJob(jobId, fields) {
   )
 }
 
+// Gives back what a platform-key generation charged when it produced nothing.
+// Never throws: it runs on failure paths that must still finish.
+async function refundCredits(userId, amount, log) {
+  if (!amount) return false
+  try {
+    const res = await fetch(`${USER_SERVICE_URL}/internal/credits/refund`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_KEY },
+      body: JSON.stringify({ user_id: userId, amount })
+    })
+    if (res.ok) return true
+    log.error({ userId, amount, status: res.status }, 'credit refund failed')
+  } catch (err) {
+    log.error({ err, userId, amount }, 'credit refund failed')
+  }
+  return false
+}
+
 async function importExam(authHeader, { title, description, tags, questions }, creditCost) {
   // exam-service's POST /exams inserts credit_cost as-given rather than
   // falling back to its own DEFAULT when the field is omitted — an explicit
@@ -374,9 +392,15 @@ export default async function generateRoutes(fastify) {
       pool.query(`UPDATE llm_keys SET last_used_at = NOW() WHERE id = $1`, [rows[0].id]).catch(() => {})
     }
 
-    const job = await createProcessingJob({
-      userId: req.user.id, keySource, model, filename: data.filename, fileType, creditsCharged
-    })
+    let job
+    try {
+      job = await createProcessingJob({
+        userId: req.user.id, keySource, model, filename: data.filename, fileType, creditsCharged
+      })
+    } catch (err) {
+      await refundCredits(req.user.id, creditsCharged, fastify.log)
+      throw err
+    }
 
     reply.status(202).send({ job_id: job.id })
 
@@ -388,6 +412,7 @@ export default async function generateRoutes(fastify) {
     // Cloudflare's edge had already returned a 524 to the client.
     const defaultExamCost = Math.max(0, Number(settings.default_exam_cost ?? 10))
     ;(async () => {
+      let importedExamId = null
       try {
         // DOCX always needs local extraction (no native content block); a PDF
         // needs it only under a pre-extraction engine like `firecrawl`.
@@ -406,6 +431,7 @@ export default async function generateRoutes(fastify) {
         })
         const { exam } = await generateExam({ apiKey, model, documentBlock, questionCount, language, difficulty, pdfEngine })
         const examId = await importExam(authHeader, exam, defaultExamCost)
+        importedExamId = examId
         await finalizeJob(job.id, { status: 'completed', questionCount: exam.questions.length, examId })
         notify('generation.completed', {
           recipients: [{ role: 'owner', user_id: req.user.id }],
@@ -431,6 +457,10 @@ export default async function generateRoutes(fastify) {
           file_type: fileType,
           file_size_bytes: buffer.length,
           ...(fileType === 'pdf' ? { pdf_engine: pdfEngine } : {})
+        }
+        // No refund once the exam exists (e.g. only the job update failed).
+        if (!importedExamId && creditsCharged) {
+          errorDetail.credits_refunded = await refundCredits(req.user.id, creditsCharged, fastify.log)
         }
         await finalizeJob(job.id, { status: 'failed', errorMessage: err.message, errorDetail }).catch(() => {})
         notify('generation.failed', {

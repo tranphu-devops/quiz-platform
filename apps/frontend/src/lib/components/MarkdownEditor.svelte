@@ -1,12 +1,12 @@
 <script>
-  import { marked } from 'marked'
+  import { renderMarkdown } from '$lib/renderMarkdown'
   import { t } from '$lib/i18n'
 
   let { value = $bindable(''), placeholder = '', rows = 5 } = $props()
 
   let mode = $state('write')
   const effectivePlaceholder = $derived(placeholder || $t('markdownEditor.placeholder'))
-  const html = $derived(marked(value || ''))
+  const html = $derived(renderMarkdown(value))
 </script>
 
 <style>

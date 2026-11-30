@@ -150,6 +150,30 @@ export default async function userRoutes(fastify) {
     }
   })
 
+  // Internal endpoint — gives back credits charged for work that then failed.
+  fastify.post('/internal/credits/refund', { config: { rateLimit: { max: 100, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!isInternalRequest(req)) {
+      return reply.status(403).send({ error: 'Forbidden', statusCode: 403 })
+    }
+    const { user_id, amount } = req.body ?? {}
+    if (!user_id || !Number.isInteger(amount) || amount <= 0) {
+      return reply.status(400).send({ error: 'Invalid params', statusCode: 400 })
+    }
+    try {
+      const result = await pool.query(
+        'UPDATE profiles SET credits = credits + $1 WHERE id = $2 RETURNING credits',
+        [amount, user_id]
+      )
+      if (result.rows.length === 0) {
+        return reply.status(404).send({ error: 'User not found', statusCode: 404 })
+      }
+      return { success: true, new_balance: result.rows[0].credits }
+    } catch (err) {
+      fastify.log.error(err)
+      return reply.status(500).send({ error: 'Internal server error', statusCode: 500 })
+    }
+  })
+
   // Public endpoint — returns backend EC public key for ECDH key exchange
   // Returns 404 when encryption is not configured (dev / key not set)
   fastify.get('/public/crypto-key', async (req, reply) => {
@@ -164,10 +188,10 @@ export default async function userRoutes(fastify) {
     try {
       const row = await getOrSet(`public:profile:${userId}`, 60, async () => {
         const { rows } = await pool.query(`
-          SELECT p.id, p.full_name, p.avatar_url, p.role, p.bio, p.birth_year,
-                 p.gender, p.interests, p.facebook_url, p.zalo, p.tiktok_url,
+          SELECT p.id, p.full_name, p.avatar_url, p.role, p.bio,
+                 p.interests, p.facebook_url, p.tiktok_url,
                  p.youtube_url, p.instagram_url, p.linkedin_url, p.website_url,
-                 p.updated_at, au.email, au.created_at AS joined_at
+                 p.updated_at, au.created_at AS joined_at
           FROM profiles p
           JOIN auth.users au ON au.id = p.id
           WHERE p.id = $1`,

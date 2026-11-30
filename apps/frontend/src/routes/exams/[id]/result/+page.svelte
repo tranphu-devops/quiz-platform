@@ -4,7 +4,7 @@
   import { goto } from '$app/navigation'
   import { onMount } from 'svelte'
   import { page } from '$app/stores'
-  import { marked } from 'marked'
+  import { renderMarkdown } from '$lib/renderMarkdown'
   import { t } from '$lib/i18n'
 
   let submission = $state(null)
@@ -417,7 +417,7 @@
   {#if q.explanation}
     <div class="expl-box">
       <p class="expl-title">{$t('examDetail.explanationLabel')}</p>
-      {@html marked(q.explanation)}
+      {@html renderMarkdown(q.explanation)}
     </div>
   {/if}
 </div>

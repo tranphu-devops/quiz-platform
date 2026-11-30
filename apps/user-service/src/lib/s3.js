@@ -95,12 +95,25 @@ export async function deleteS3ObjectsByKeys(keys) {
   return { deleted, errors }
 }
 
-export async function uploadToS3(fileBuffer, mimeType, uploadType) {
+// True only when the URL points at an object this user uploaded, i.e. its key is
+// uploads/<type>/<userId>/<file>. The strict shape also rejects dot segments.
+// Keys without an owner segment (older uploads) belong to nobody here: they are
+// left for the admin "unused images" cleanup.
+export function isOwnUpload(url, userId) {
+  const key = keyFromUrl(url)
+  if (!key || !userId) return false
+  const parts = key.split('/')
+  return parts.length === 4 && parts[2] === String(userId) && /^[\w-]+\.\w+$/.test(parts[3])
+    && /^[a-z-]+$/.test(parts[1])
+}
+
+export async function uploadToS3(fileBuffer, mimeType, uploadType, ownerId = null) {
   const bucket = process.env.AWS_BUCKET
   if (!bucket) throw new Error('AWS_BUCKET not configured')
 
   const ext = MIME_TO_EXT[mimeType] ?? 'bin'
-  const key = `uploads/${uploadType}/${Date.now()}-${randomUUID()}.${ext}`
+  const folder = ownerId ? `${uploadType}/${ownerId}` : uploadType
+  const key = `uploads/${folder}/${Date.now()}-${randomUUID()}.${ext}`
 
   const client = createS3Client()
   await client.send(new PutObjectCommand({

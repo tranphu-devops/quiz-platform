@@ -1,6 +1,6 @@
 import { pool } from '../db.js'
 import { verifyAuth } from '../middleware/auth.js'
-import { uploadToS3, deleteFromS3 } from '../lib/s3.js'
+import { uploadToS3, deleteFromS3, isOwnUpload } from '../lib/s3.js'
 import { normalizeToJpeg, normalizeAvatarToJpeg } from '../lib/imageNormalize.js'
 
 const VALID_TYPES = ['avatar', 'exam-cover', 'question']
@@ -69,8 +69,9 @@ export default async function uploadRoutes(fastify) {
     }
 
     try {
-      await deleteFromS3(oldUrl)
-      const url = await uploadToS3(buffer, mimetype, uploadType)
+      const url = await uploadToS3(buffer, mimetype, uploadType, req.user.id)
+      // old_url comes from the client: only ever delete the caller's own upload.
+      if (isOwnUpload(oldUrl, req.user.id)) await deleteFromS3(oldUrl)
       return { url }
     } catch (err) {
       fastify.log.error(err)

@@ -1,13 +1,14 @@
+# Dev only. Ports are bound to localhost: Docker-published ports bypass ufw.
 services:
   gotrue:
     ports:
-      - "9999:9999"
+      - "127.0.0.1:9999:9999"
 
   user-service:
     build:
       context: ./apps/user-service
     ports:
-      - "4002:3002"
+      - "127.0.0.1:4002:3002"
     volumes:
       - ./apps/user-service/src:/app/src
 
@@ -15,7 +16,7 @@ services:
     build:
       context: ./apps/exam-service
     ports:
-      - "4003:3003"
+      - "127.0.0.1:4003:3003"
     volumes:
       - ./apps/exam-service/src:/app/src
 
@@ -25,7 +26,7 @@ services:
     environment:
       USER_SERVICE_URL: http://user-service:3002
     ports:
-      - "4004:3004"
+      - "127.0.0.1:4004:3004"
     volumes:
       - ./apps/submission-service/src:/app/src
 
@@ -33,7 +34,7 @@ services:
     build:
       context: ./apps/interaction-service
     ports:
-      - "4005:3005"
+      - "127.0.0.1:4005:3005"
     volumes:
       - ./apps/interaction-service/src:/app/src
 
@@ -41,7 +42,7 @@ services:
     build:
       context: ./apps/generator-service
     ports:
-      - "4006:3006"
+      - "127.0.0.1:4006:3006"
     volumes:
       - ./apps/generator-service/src:/app/src
 
@@ -49,7 +50,7 @@ services:
     build:
       context: ./apps/notification-service
     ports:
-      - "4007:3007"
+      - "127.0.0.1:4007:3007"
     volumes:
       - ./apps/notification-service/src:/app/src
 
@@ -63,12 +64,12 @@ services:
     build:
       context: ./apps/frontend
     ports:
-      - "4000:3000"
+      - "127.0.0.1:4000:3000"
 
   postgres:
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
   redis:
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"

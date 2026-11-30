@@ -310,6 +310,11 @@ INTERACTION_DATABASE_URL=postgres://postgres:${PG_PASS}@postgres:5432/quizdb?sea
 JWT_SECRET=${JWT_SECRET}
 INTERNAL_API_KEY=${INTERNAL_API_KEY}
 
+# generator-service / notification-service
+GENERATOR_DATABASE_URL=postgres://postgres:${PG_PASS}@postgres:5432/quizdb?search_path=quiz_generator
+NOTIFICATION_DATABASE_URL=postgres://postgres:${PG_PASS}@postgres:5432/quizdb?search_path=quiz_notifications
+GENERATOR_KEY_ENCRYPTION_KEY=$(openssl rand -hex 32)
+
 # GoTrue / Site
 SITE_URL=${SITE_URL}
 
@@ -339,6 +344,13 @@ EOF
   echo -e "  JWT_SECRET        : ${GREEN}${JWT_SECRET}${NC}"
   echo -e "  INTERNAL_API_KEY  : ${GREEN}${INTERNAL_API_KEY}${NC}"
   echo ""
+fi
+
+# A bare `docker compose up` on the server would also load the dev override
+# (published DB/Redis ports, source bind mounts). Pin the production file in .env.
+if ! grep -q '^COMPOSE_FILE=' "$ENV_FILE"; then
+  printf '\n# Production: never load docker-compose.override.yml\nCOMPOSE_FILE=docker-compose.yml\n' >> "$ENV_FILE"
+  log "COMPOSE_FILE pinned in $ENV_FILE"
 fi
 
 # =============================================================================
