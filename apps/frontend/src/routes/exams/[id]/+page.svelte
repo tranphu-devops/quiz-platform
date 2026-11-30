@@ -3,7 +3,7 @@
   import { user } from '$lib/stores/auth'
   import { onMount } from 'svelte'
   import { page } from '$app/stores'
-  import { marked } from 'marked'
+  import { renderMarkdown } from '$lib/renderMarkdown'
   import { sanitizeHtml, isHtmlEmpty } from '$lib/sanitizeHtml'
   import { t, locale, localeCode } from '$lib/i18n'
 
@@ -658,7 +658,7 @@
                 {expandedExpl.has(i) ? '▲ ' + $t('examDetail.hideExplanation') : '▼ ' + $t('examDetail.viewExplanation')}
               </button>
               {#if expandedExpl.has(i)}
-                <div class="expl-box">{@html marked(q.explanation)}</div>
+                <div class="expl-box">{@html renderMarkdown(q.explanation)}</div>
               {/if}
             {/if}
             <div style="font-size:0.75rem; color:var(--muted); margin-top:0.5rem">{$t('examDetail.pointsCount', { n: q.points })}</div>

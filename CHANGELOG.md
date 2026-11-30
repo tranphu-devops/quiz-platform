@@ -4,7 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased] — 2026-08-27
+## [Unreleased] — 2026-11-30
+
+### Fixed
+- **Người dùng có thể xoá ảnh của người khác khi tải ảnh mới lên** — nay chỉ xoá được ảnh do chính mình tải lên. Ảnh tải lên trước bản này không còn tự xoá khi thay; dọn ở `/admin` → tab "Lưu trữ".
+- **Phần giải thích đáp án viết bằng Markdown được lọc mã độc** trước khi hiển thị.
+- **Hồ sơ công khai không còn trả email, năm sinh, giới tính, Zalo.**
+- **Tạo đề bằng AI thất bại được hoàn lại credit** (khi dùng key nền tảng).
+- **Chạy `docker compose up` trên server không còn nạp cấu hình dev** (`deploy.sh` ghi `COMPOSE_FILE` vào `.env`); cổng dev chỉ mở trên localhost.
+- **Cài mới bằng `deploy.sh` ghi đủ biến** cho generator-service và notification-service.
+
+## [2026-08-27]
 
 ### Added
 - **Bộ test tự động đầu tiên cho backend** (`npm test` trong exam/submission/generator/notification/user-service) — hơn 100 test, không cần DB/Docker: chấm điểm, phân quyền, auth, sanitize HTML, ẩn đáp án, mã hoá LLM key, chuẩn hoá output LLM, render email, chuẩn hoá ảnh. Chạy trên mọi PR và là bước bắt buộc trước khi build image — test đỏ thì không deploy.

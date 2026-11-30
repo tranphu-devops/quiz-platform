@@ -36,13 +36,6 @@
     return { label: $t('roles.student'), color: '#2563eb', bg: 'rgba(37,99,235,0.1)' }
   }
 
-  function genderLabel(g) {
-    if (g === 'male') return $t('profile.genderMale')
-    if (g === 'female') return $t('profile.genderFemale')
-    if (g === 'other') return $t('profile.genderOther')
-    return null
-  }
-
   onMount(async () => {
     if (!$user) { goto('/login'); return }
     const userId = $page.params.id
@@ -78,7 +71,6 @@
   <div class="error-wrap">{error}</div>
 {:else if profile}
   {@const rb = roleBadge(profile.role)}
-  {@const gl = genderLabel(profile.gender)}
   {@const socialLinks = SOCIAL.map(s => ({ ...s, href: socialHref(s, profile) })).filter(s => s.href)}
 
   <!-- ── Hero ───────────────────────────────────────────────────────────── -->
@@ -96,22 +88,15 @@
 
       <div class="hero-info">
         <div class="name-row">
-          <h1 class="display-name">{profile.full_name || profile.email}</h1>
+          <h1 class="display-name">{profile.full_name || rb.label}</h1>
           <span class="role-chip" style="background:{rb.bg};color:{rb.color}">{rb.label}</span>
         </div>
-        <p class="hero-email">{profile.email}</p>
 
         {#if profile.bio}
           <p class="hero-bio">{profile.bio}</p>
         {/if}
 
         <div class="meta-row">
-          {#if gl}
-            <span class="meta-chip">👤 {gl}</span>
-          {/if}
-          {#if profile.birth_year}
-            <span class="meta-chip">🎂 {profile.birth_year}</span>
-          {/if}
           {#if profile.interests}
             <span class="meta-chip">✨ {profile.interests}</span>
           {/if}
