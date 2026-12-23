@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] — 2026-11-30
 
+### Removed
+- **Xoá `apps/auth-service`** (bản thử nghiệm cũ, không được deploy) khỏi repo và khỏi CI. Đăng nhập vẫn dùng GoTrue như trước.
+
 ### Fixed
 - **Người dùng có thể xoá ảnh của người khác khi tải ảnh mới lên** — nay chỉ xoá được ảnh do chính mình tải lên. Ảnh tải lên trước bản này không còn tự xoá khi thay; dọn ở `/admin` → tab "Lưu trữ".
 - **Phần giải thích đáp án viết bằng Markdown được lọc mã độc** trước khi hiển thị.
