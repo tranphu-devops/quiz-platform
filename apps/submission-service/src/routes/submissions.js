@@ -295,6 +295,7 @@ export default async function submissionRoutes(fastify) {
             submission_id: existing.id,
             expires_at: existing.expires_at,
             session_id: sessionId,
+            answers: existing.answers ?? {},
             credit_cost: 0,
             new_balance: null,
             resumed: true
@@ -482,7 +483,7 @@ export default async function submissionRoutes(fastify) {
         return reply.status(500).send({ error: 'Invalid exam reference', statusCode: 500 })
       }
       const examRes = await fetch(
-        `${process.env.EXAM_SERVICE_URL}/exams/internal/${sub.exam_id}`,
+        `${process.env.EXAM_SERVICE_URL}/exams/internal/${sub.exam_id}?include_deleted=1`,
         { headers: { 'x-internal-key': process.env.INTERNAL_API_KEY } }
       )
       if (!examRes.ok) {

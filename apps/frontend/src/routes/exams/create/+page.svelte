@@ -1,5 +1,5 @@
 <script>
-  import { examApi } from '$lib/api'
+  import { retry429, examApi } from '$lib/api'
   import { user } from '$lib/stores/auth'
   import { goto } from '$app/navigation'
   import { onMount } from 'svelte'
@@ -239,8 +239,8 @@
   async function save() {
     saveError = ''
     saving = true
+    let createdId = null
     try {
-      const is_published = publish_mode !== 'draft'
       const scheduled_at = publish_mode === 'scheduled' && scheduled_at_input
         ? new Date(scheduled_at_input).toISOString()
         : null
@@ -252,16 +252,25 @@
         tags, languages, show_explanation, allow_retake,
         cooldown_minutes: Number(cooldown_minutes) || 0,
         max_attempts: max_attempts !== '' ? Number(max_attempts) : null,
-        is_published, scheduled_at
+        scheduled_at
       })
       const data = await res.json()
       if (!res.ok) { saveError = data.error; return }
-      for (let i = 0; i < questions.length; i++) {
-        await examApi.addQuestion(data.id, buildPayload(questions[i], i))
+      createdId = data.id
+      const must = async (send) => {
+        const r = await retry429(send)
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error)
       }
+      for (let i = 0; i < questions.length; i++) {
+        await must(() => examApi.addQuestion(data.id, buildPayload(questions[i], i)))
+      }
+      // POST /exams always creates a draft; publish once every question is in.
+      if (publish_mode !== 'draft') await must(() => examApi.update(data.id, { is_published: true }))
       goto(`/exams/${data.id}`)
-    } catch {
-      saveError = $t('examForm.saveError')
+    } catch (err) {
+      saveError = (!(err instanceof TypeError) && err.message) || $t('examForm.saveError')
+      // Drop the incomplete draft so that saving again starts clean.
+      if (createdId) await examApi.remove(createdId).catch(() => {})
     } finally {
       saving = false
     }

@@ -40,6 +40,17 @@ async function apiFetch(url, options = {}) {
   }
 }
 
+// Re-sends a request the rate limiter turned away (it was never processed, so
+// this is safe for writes too). For bulk saves and for submitting an exam.
+export async function retry429(send, retries = 8) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await send()
+    if (res.status !== 429 || attempt >= retries) return res
+    const secs = Number(res.headers.get('retry-after')) || 2
+    await new Promise(r => setTimeout(r, secs * 1000))
+  }
+}
+
 export const examApi = {
   list: () => apiFetch(`${EXAM_URL}/exams`, { headers: authHeaders(false) }),
   listByCreator: (creatorId) => apiFetch(`${EXAM_URL}/exams?creator_id=${creatorId}`, { headers: authHeaders(false) }),

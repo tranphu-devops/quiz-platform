@@ -79,7 +79,7 @@ export async function runAutoGrade(pool) {
   for (const sub of rows) {
     try {
       const examRes = await fetch(
-        `${process.env.EXAM_SERVICE_URL}/exams/internal/${sub.exam_id}`,
+        `${process.env.EXAM_SERVICE_URL}/exams/internal/${sub.exam_id}?include_deleted=1`,
         { headers: { 'x-internal-key': process.env.INTERNAL_API_KEY } }
       )
       if (!examRes.ok) continue

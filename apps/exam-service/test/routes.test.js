@@ -34,7 +34,7 @@ beforeEach(() => {
     if (/FROM quiz_users\.profiles/.test(sql)) return { rows: dbRoles[params[0]] ? [{ role: dbRoles[params[0]] }] : [] }
     if (/^SELECT \* FROM exams WHERE id/.test(sql)) return { rows: state.exam ? [state.exam] : [] }
     if (/COUNT\(\*\)::int AS n FROM questions/.test(sql)) return { rows: [{ n: state.questions.length }] }
-    if (/^SELECT \* FROM questions/.test(sql)) return { rows: state.questions }
+    if (/^SELECT (q\.)?\* FROM questions/.test(sql)) return { rows: state.questions }
     if (/INSERT INTO questions/.test(sql)) {
       state.inserted = { correct_answer: params[4], options: JSON.parse(params[3]), question_type: params[8] }
       return { rows: [state.inserted] }

@@ -113,7 +113,7 @@ async function refundCredits(userId, amount, log) {
   return false
 }
 
-async function importExam(authHeader, { title, description, tags, questions }, creditCost) {
+async function importExam(authHeader, { title, description, tags, questions }, creditCost, language) {
   // exam-service's POST /exams inserts credit_cost as-given rather than
   // falling back to its own DEFAULT when the field is omitted — an explicit
   // NULL still violates the column's NOT NULL constraint. Since our Teacher
@@ -122,7 +122,7 @@ async function importExam(authHeader, { title, description, tags, questions }, c
   const examRes = await fetchWithRetry(`${EXAM_SERVICE_URL}/exams`, {
     method: 'POST',
     headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, description, tags, credit_cost: creditCost })
+    body: JSON.stringify({ title, description, tags, credit_cost: creditCost, language })
   })
   if (!examRes.ok) {
     const err = await examRes.json().catch(() => ({}))
@@ -139,6 +139,8 @@ async function importExam(authHeader, { title, description, tags, questions }, c
       body: JSON.stringify(q)
     })
     if (!qRes.ok) {
+      // Don't leave a half-imported draft behind (the credits are refunded).
+      await fetch(`${EXAM_SERVICE_URL}/exams/${exam.id}`, { method: 'DELETE', headers: { Authorization: authHeader } }).catch(() => {})
       const err = await qRes.json().catch(() => ({}))
       throw Object.assign(new Error(err.error ?? `Thêm câu hỏi thất bại (${qRes.status})`), {
         detail: {
@@ -430,7 +432,7 @@ export default async function generateRoutes(fastify) {
           extractedText
         })
         const { exam } = await generateExam({ apiKey, model, documentBlock, questionCount, language, difficulty, pdfEngine })
-        const examId = await importExam(authHeader, exam, defaultExamCost)
+        const examId = await importExam(authHeader, exam, defaultExamCost, language)
         importedExamId = examId
         await finalizeJob(job.id, { status: 'completed', questionCount: exam.questions.length, examId })
         notify('generation.completed', {

@@ -1,5 +1,5 @@
 <script>
-  import { examApi } from '$lib/api'
+  import { retry429, examApi } from '$lib/api'
   import { user } from '$lib/stores/auth'
   import { goto } from '$app/navigation'
   import { onMount } from 'svelte'
@@ -100,7 +100,9 @@
         publish_mode = 'draft'
       } else if (exam.scheduled_at && new Date(exam.scheduled_at) > new Date()) {
         publish_mode = 'scheduled'
-        scheduled_at_input = new Date(exam.scheduled_at).toISOString().slice(0, 16)
+        // datetime-local wants local wall-clock time; toISOString() alone gives UTC.
+        const at = new Date(exam.scheduled_at)
+        scheduled_at_input = new Date(at - at.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
       } else {
         publish_mode = 'now'
       }
@@ -119,6 +121,7 @@
           _existing: true
         }
       })
+      savedPayloads = new Map(questions.map((q, i) => [q.id, JSON.stringify(buildPayload(q, i))]))
       collapsed = new Set(questions.map((_, i) => i))
     } catch {
       loadError = $t('imageUpload.connectionError')
@@ -268,6 +271,9 @@
     }
   }
 
+  // What the server holds for each question, so save() only sends real changes.
+  let savedPayloads = new Map()
+
   // ── Save ──────────────────────────────────────────────────────────────────────
   async function save() {
     saveError = ''; saving = true
@@ -289,19 +295,33 @@
       })
       if (!res.ok) { const d = await res.json(); saveError = d.error; return }
 
-      for (const qid of deletedQIds) await examApi.removeQuestion(exam.id, qid)
+      // Each step is recorded as it succeeds, so saving again after a failure
+      // resumes instead of adding the same questions twice.
+      const must = async (send) => {
+        const r = await retry429(send)
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error)
+        return r
+      }
+      while (deletedQIds.length) {
+        await must(() => examApi.removeQuestion(exam.id, deletedQIds[0]))
+        deletedQIds = deletedQIds.slice(1)
+      }
 
       for (let i = 0; i < questions.length; i++) {
-        const q = questions[i], payload = buildPayload(q, i)
+        const q = questions[i], payload = buildPayload(q, i), json = JSON.stringify(payload)
         if (q._existing && q.id) {
-          await examApi.updateQuestion(exam.id, q.id, payload)
+          if (savedPayloads.get(q.id) === json) continue
+          await must(() => examApi.updateQuestion(exam.id, q.id, payload))
         } else {
-          await examApi.addQuestion(exam.id, payload)
+          const added = await (await must(() => examApi.addQuestion(exam.id, payload))).json()
+          q.id = added.id
+          q._existing = true
         }
+        savedPayloads.set(q.id, json)
       }
       goto(`/exams/${exam.id}`)
-    } catch {
-      saveError = $t('examForm.saveError')
+    } catch (err) {
+      saveError = (!(err instanceof TypeError) && err.message) || $t('examForm.saveError')
     } finally {
       saving = false
     }

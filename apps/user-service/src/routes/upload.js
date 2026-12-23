@@ -20,6 +20,13 @@ export default async function uploadRoutes(fastify) {
     const data = await req.file()
     if (!data) return reply.status(400).send({ error: 'No file uploaded', statusCode: 400 })
 
+    // Drain the file before touching data.fields: a field sent after the file
+    // (as our frontend does) isn't parsed until the stream has been read, so a
+    // large cover used to fall back to type 'avatar' and get cropped to 256x256.
+    const chunks = []
+    for await (const chunk of data.file) chunks.push(chunk)
+    let buffer = Buffer.concat(chunks)
+
     const uploadType = data.fields?.type?.value ?? 'avatar'
     const oldUrl = data.fields?.old_url?.value ?? null
     if (!VALID_TYPES.includes(uploadType)) {
@@ -44,12 +51,7 @@ export default async function uploadRoutes(fastify) {
       })
     }
 
-    // Buffer the file to check size
-    const chunks = []
-    for await (const chunk of data.file) chunks.push(chunk)
-    let buffer = Buffer.concat(chunks)
-
-    if (buffer.length > maxSizeMb * 1024 * 1024) {
+    if (data.file.truncated || buffer.length > maxSizeMb * 1024 * 1024) {
       return reply.status(400).send({
         error: `File quá lớn. Tối đa ${maxSizeMb}MB`,
         statusCode: 400

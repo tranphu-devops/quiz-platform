@@ -9,6 +9,8 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - **Nâng cấp lên Teacher có hiệu lực ngay trên giao diện**, không cần đăng xuất/đăng nhập lại.
 - Gộp các câu truy vấn trùng lặp của danh sách đề thi và bộ sưu tập trong exam-service.
+- **Nới giới hạn request cho phần làm bài** (Nginx: 20 request/phút lên 2 request/giây mỗi IP) để cả lớp dùng chung mạng không bị rớt lưu tự động.
+- "Chuẩn hoá ảnh bìa" không còn tự xoá ảnh gốc; dọn ở tab "Lưu trữ".
 
 ### Fixed
 - **Người dùng đăng ký lần đầu hiện đúng là học viên trong trang quản trị** — trước đây role bị trống và không được tính vào số học viên. Trang quản trị nay đọc role từ hồ sơ trong database.
@@ -19,6 +21,15 @@ All notable changes to this project will be documented in this file.
 - **Bài hết giờ được chấm khi bắt đầu lượt mới nay cũng được xét huy hiệu.**
 - Số đề trong bảng bộ sưu tập của trang quản trị không còn bị nhân lên theo số người có huy hiệu.
 - Xem hồ sơ người khác qua API không còn trả Zalo; sửa bình luận cũng giới hạn 2000 ký tự như khi tạo.
+- **Lưu đề nhiều câu hỏi không còn âm thầm mất câu** — hệ thống chờ và gửi lại khi bị giới hạn tốc độ, báo lỗi nếu câu nào không lưu được, và chỉ gửi câu đã thay đổi.
+- **Chọn "Xuất bản ngay" hoặc "Hẹn giờ" khi tạo đề nay có hiệu lực** (trước đây đề luôn thành bản nháp). Bộ sưu tập cũng vậy.
+- **Sửa đề hẹn giờ không còn làm lệch giờ mở đề** theo múi giờ.
+- **Ảnh bìa và ảnh câu hỏi dung lượng lớn không còn bị cắt nhầm thành cỡ avatar 256×256.**
+- **Làm bài**: đồng hồ chạy đúng khi tab ở nền; vào lại bài đang làm giữ đúng thời gian còn lại và đáp án đã lưu; nộp bài tự gửi lại khi hệ thống bận.
+- **Đề bị xoá khi học viên đang làm vẫn được chấm** thay vì kẹt mãi ở trạng thái đang làm.
+- **Đề AI tạo bằng tiếng Anh nay được gắn đúng ngôn ngữ**; tạo lỗi giữa chừng không để lại bản nháp dở.
+- **Thông báo đang gửi dở khi service khởi động lại nay được gửi lại**; tuỳ chọn thông báo và danh sách nhận tin tuân theo role hiện tại.
+- Xoá được mô tả và huy hiệu của bộ sưu tập khi sửa.
 - **Người dùng có thể xoá ảnh của người khác khi tải ảnh mới lên** — nay chỉ xoá được ảnh do chính mình tải lên. Ảnh tải lên trước bản này không còn tự xoá khi thay; dọn ở `/admin` → tab "Lưu trữ".
 - **Phần giải thích đáp án viết bằng Markdown được lọc mã độc** trước khi hiển thị.
 - **Hồ sơ công khai không còn trả email, năm sinh, giới tính, Zalo.**

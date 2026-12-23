@@ -76,16 +76,16 @@ export default async function collectionRoutes(fastify) {
     if (req.ability.cannot('create', 'Collection')) {
       return reply.status(403).send({ error: 'Forbidden', statusCode: 403 })
     }
-    const { title, description, badge_image_url, exam_ids = [] } = req.body ?? {}
+    const { title, description, badge_image_url, is_published = false, exam_ids = [] } = req.body ?? {}
     if (!title) return reply.status(400).send({ error: 'title required', statusCode: 400 })
 
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
       const r = await client.query(
-        `INSERT INTO collections (title, description, created_by, badge_image_url)
-         VALUES ($1, $2, $3, $4) RETURNING *`,
-        [title, description ?? null, req.user.id, badge_image_url ?? null]
+        `INSERT INTO collections (title, description, created_by, badge_image_url, is_published)
+         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [title, description ?? null, req.user.id, badge_image_url ?? null, is_published === true]
       )
       const col = r.rows[0]
       if (exam_ids.length) {
@@ -155,7 +155,8 @@ export default async function collectionRoutes(fastify) {
   // PUT /collections/:id
   fastify.put('/collections/:id', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { id } = req.params
-    const { title, description, badge_image_url, is_published, exam_ids } = req.body ?? {}
+    const body = req.body ?? {}
+    const { title, description, badge_image_url, is_published, exam_ids } = body
 
     try {
       const existing = await pool.query('SELECT * FROM collections WHERE id = $1 AND deleted_at IS NULL', [id])
@@ -172,12 +173,13 @@ export default async function collectionRoutes(fastify) {
         const r = await client.query(`
           UPDATE collections SET
             title          = COALESCE($1, title),
-            description    = COALESCE($2, description),
-            badge_image_url= COALESCE($3, badge_image_url),
+            description    = CASE WHEN $6 THEN $2 ELSE description END,
+            badge_image_url= CASE WHEN $7 THEN $3 ELSE badge_image_url END,
             is_published   = COALESCE($4, is_published),
             updated_at     = NOW()
           WHERE id = $5 RETURNING *`,
-          [title ?? null, description ?? null, badge_image_url ?? null, is_published ?? null, id]
+          [title ?? null, description ?? null, badge_image_url ?? null, is_published ?? null, id,
+           'description' in body, 'badge_image_url' in body]
         )
         if (exam_ids !== undefined) {
           await client.query('DELETE FROM collection_exams WHERE collection_id = $1', [id])
