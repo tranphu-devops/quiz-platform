@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - Gộp các câu truy vấn trùng lặp của danh sách đề thi và bộ sưu tập trong exam-service.
 - **Nới giới hạn request cho phần làm bài** (Nginx: 20 request/phút lên 2 request/giây mỗi IP) để cả lớp dùng chung mạng không bị rớt lưu tự động.
 - "Chuẩn hoá ảnh bìa" không còn tự xoá ảnh gốc; dọn ở tab "Lưu trữ".
+- Trang tạo đề và sửa đề dùng chung một form (`ExamForm.svelte`). Bước xác nhận khi sửa đề hiện thêm ngôn ngữ và tuỳ chọn hiện giải thích.
 
 ### Removed
 - **Xoá `apps/auth-service`** (bản thử nghiệm cũ, không được deploy) khỏi repo và khỏi CI. Đăng nhập vẫn dùng GoTrue như trước.

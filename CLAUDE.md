@@ -213,6 +213,7 @@ Key files:
 
 Components (`src/lib/components/`):
 - `ImageUpload.svelte` — drag-drop upload+preview; `bind:value`; `type` prop (`avatar|exam-cover|question`); auto-passes current URL as `old_url` on replace.
+- `ExamForm.svelte` — the whole create/edit exam wizard; `examId` prop set = edit. `/exams/create` and `/exams/[id]/edit` only render it, so a form change is made once.
 - `DocumentUpload.svelte` — picker for AI generator; `bind:file` holds raw `File`, no auto-upload/preview.
 - `MarkdownEditor.svelte` — question explanations.
 - `RichTextEditor.svelte` — WYSIWYG (bold/italic/underline/lists/links) for exam `description`; pair with `sanitizeHtml.js`.
