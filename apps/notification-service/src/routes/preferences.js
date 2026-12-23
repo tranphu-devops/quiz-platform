@@ -40,7 +40,10 @@ export default async function preferenceRoutes(fastify) {
     const channels = channelsForRole(req.user.role)
     try {
       if (Array.isArray(subscriptions)) {
-        await replaceSubscriptions(req.user.id, subscriptions.filter((s) => channels.includes(s?.channel)))
+        const allowed = new Set((await listEventTypes('user', req.user.role)).map((e) => e.key))
+        await replaceSubscriptions(req.user.id, subscriptions.filter(
+          (s) => channels.includes(s?.channel) && allowed.has(s?.event_type)
+        ))
         await disableChannelsExcept(req.user.id, channels)
       }
       // Only admins have channels whose target is user-supplied; for everyone

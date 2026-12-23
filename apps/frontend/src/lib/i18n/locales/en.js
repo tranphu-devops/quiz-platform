@@ -537,7 +537,7 @@ export const en = {
     creditsTitle: 'Credits & Upgrade',
     creditsSubtitle: 'Your credit balance and account upgrade options.',
     creditsCurrentLbl: 'current credits',
-    upgradeSuccessMsg: 'Upgrade successful! Please log out and back in to activate the Teacher role.',
+    upgradeSuccessMsg: 'Upgrade successful! Your account is now a Teacher account.',
     upgradeTitle: 'Upgrade to Teacher',
     upgradeDesc: 'Create and manage your own exams. Cost:',
     needMoreCreditsUpgrade: 'You need {n} more credits to upgrade.',
@@ -612,7 +612,7 @@ export const en = {
     statusAnswered: 'Answered',
     teacherResponseLabel: "Teacher's response",
     confirmUpgradeTitle: 'Confirm upgrade',
-    confirmUpgradeMsg: 'You will spend <strong>{n} credits</strong> to upgrade your account to Teacher. After upgrading, please log out and back in to activate it.',
+    confirmUpgradeMsg: 'You will spend <strong>{n} credits</strong> to upgrade your account to Teacher.',
   },
   admin: {
     emailPasswordRequired: 'Email and password are required',

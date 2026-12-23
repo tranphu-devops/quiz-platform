@@ -6,7 +6,7 @@ import internalRoutes from './routes/internal.js'
 import preferenceRoutes from './routes/preferences.js'
 import adminRoutes from './routes/admin.js'
 import contactRoutes from './routes/contact.js'
-import { tick } from './lib/worker.js'
+import { tick, requeueInterrupted } from './lib/worker.js'
 import { pool } from './db.js'
 import { isInternalRequest } from './lib/internalKey.js'
 
@@ -58,5 +58,6 @@ try {
 // no separate BullMQ/Redis service). Polls every 10s; also runs once at
 // startup to drain anything queued while the service was down, same as
 // grader-service's tick() precedent.
+await requeueInterrupted()
 cron.schedule('*/10 * * * * *', tick)
 tick()

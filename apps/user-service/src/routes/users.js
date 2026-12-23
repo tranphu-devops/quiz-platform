@@ -39,6 +39,9 @@ const SETTING_RULES = {
   ai_generation_pdf_engine: (v) => ['native', 'cloudflare-ai', 'mistral-ocr', 'firecrawl'].includes(v)
 }
 
+// SQL expression for the credits a brand-new profile starts with.
+const DEFAULT_CREDITS_SQL = `COALESCE((SELECT value::int FROM admin_settings WHERE key = 'default_credits'), 20)`
+
 // Linear-time shape check (no backtracking regex) — avoids ReDoS on crafted input.
 function isValidEmail(email) {
   const at = email.indexOf('@')
@@ -266,7 +269,7 @@ export default async function userRoutes(fastify) {
       }
       if (req.user.id === id || req.user.role === 'admin') return result.rows[0]
       // Anyone else gets what the public profile page already shows.
-      const { credits, birth_year, gender, ...publicFields } = result.rows[0]
+      const { credits, birth_year, gender, zalo, ...publicFields } = result.rows[0]
       return publicFields
     } catch (err) {
       fastify.log.error(err)
@@ -297,8 +300,7 @@ export default async function userRoutes(fastify) {
       const result = await pool.query(
         `INSERT INTO profiles (id, full_name, avatar_url, role, credits, bio, birth_year, gender, interests,
            facebook_url, zalo, tiktok_url, youtube_url, instagram_url, linkedin_url, website_url, updated_at)
-         VALUES ($1, $2, $3, 'student',
-           (SELECT COALESCE(value::int, 20) FROM admin_settings WHERE key = 'default_credits'),
+         VALUES ($1, $2, $3, 'student', ${DEFAULT_CREDITS_SQL},
            $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
          ON CONFLICT (id) DO UPDATE
          SET full_name      = COALESCE(EXCLUDED.full_name, profiles.full_name),
@@ -339,12 +341,18 @@ export default async function userRoutes(fastify) {
       )
       const cost = settingRes.rows.length > 0 ? parseInt(settingRes.rows[0].value, 10) : 100
 
+      // Charge and promote in one statement: a second concurrent request no
+      // longer matches role = 'student', so it can't be charged again.
       const deductResult = await pool.query(
-        'UPDATE profiles SET credits = credits - $1 WHERE id = $2 AND credits >= $1 RETURNING credits',
+        `UPDATE profiles SET credits = credits - $1, role = 'teacher', updated_at = NOW()
+         WHERE id = $2 AND role = 'student' AND credits >= $1 RETURNING credits`,
         [cost, req.user.id]
       )
       if (deductResult.rows.length === 0) {
-        const balRes = await pool.query('SELECT credits FROM profiles WHERE id = $1', [req.user.id]).catch(() => null)
+        const balRes = await pool.query('SELECT credits, role FROM profiles WHERE id = $1', [req.user.id]).catch(() => null)
+        if (balRes?.rows[0] && balRes.rows[0].role !== 'student') {
+          return reply.status(400).send({ error: 'Chỉ student mới có thể nâng cấp', statusCode: 400 })
+        }
         notify('credit.deduct_failed', {
           recipients: [{ role: 'owner', user_id: req.user.id }],
           payload: {
@@ -359,10 +367,10 @@ export default async function userRoutes(fastify) {
       }
 
       await pool.query(
-        `UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data || '{"role":"teacher"}'::jsonb WHERE id = $1`,
+        `UPDATE auth.users SET raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) || '{"role":"teacher"}'::jsonb WHERE id = $1`,
         [req.user.id]
       )
-      await pool.query('UPDATE profiles SET role = $1 WHERE id = $2', ['teacher', req.user.id])
+      invalidate(`public:profile:${req.user.id}`)
 
       notify('teacher_upgrade.succeeded', {
         recipients: [{ role: 'owner', user_id: req.user.id }],
@@ -377,7 +385,7 @@ export default async function userRoutes(fastify) {
       return {
         success: true,
         new_balance: deductResult.rows[0].credits,
-        message: 'Nâng cấp thành công! Vui lòng đăng xuất và đăng nhập lại để kích hoạt role Teacher.'
+        message: 'Nâng cấp thành công!'
       }
     } catch (err) {
       fastify.log.error(err)
@@ -479,7 +487,7 @@ export default async function userRoutes(fastify) {
     if (req.user.role !== 'admin') return reply.status(403).send({ error: 'Forbidden', statusCode: 403 })
     const { rows } = await pool.query(`
       SELECT u.id, u.email,
-             u.raw_user_meta_data->>'role' AS role,
+             COALESCE(p.role, 'student') AS role,
              u.raw_user_meta_data->>'full_name' AS full_name,
              p.avatar_url, p.credits,
              u.created_at, u.last_sign_in_at, u.confirmed_at IS NOT NULL AS confirmed
@@ -496,13 +504,20 @@ export default async function userRoutes(fastify) {
     const { role } = req.body ?? {}
     if (!['admin', 'teacher', 'student', 'banned'].includes(role))
       return reply.status(400).send({ error: 'Invalid role', statusCode: 400 })
-    await pool.query(
-      `UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data || $1::jsonb WHERE id = $2`,
-      [JSON.stringify({ role }), id]
-    )
-    await pool.query(
-      `UPDATE profiles SET role = $1, updated_at = NOW() WHERE id = $2`,
+    // Upsert: an account that signed up but never opened the app has no
+    // profiles row yet, and a plain UPDATE would silently drop the new role.
+    const { rowCount } = await pool.query(
+      `INSERT INTO profiles (id, full_name, role, credits, updated_at)
+       SELECT u.id, u.raw_user_meta_data->>'full_name', $1, ${DEFAULT_CREDITS_SQL}, NOW()
+       FROM auth.users u WHERE u.id = $2
+       ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, updated_at = NOW()`,
       [role, id]
+    )
+    if (rowCount === 0) return reply.status(404).send({ error: 'Không tìm thấy người dùng', statusCode: 404 })
+    // Mirrored into the token's metadata, which the frontend reads for its UI.
+    await pool.query(
+      `UPDATE auth.users SET raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) || $1::jsonb WHERE id = $2`,
+      [JSON.stringify({ role }), id]
     )
     invalidate(`public:profile:${id}`)
     return { success: true }
@@ -562,7 +577,7 @@ export default async function userRoutes(fastify) {
     const { id } = req.params
     const { rows } = await pool.query(`
       SELECT u.id, u.email,
-             u.raw_user_meta_data->>'role' AS role,
+             COALESCE(p.role, 'student') AS role,
              p.full_name, p.avatar_url, p.credits,
              p.bio, p.birth_year, p.gender, p.interests,
              p.facebook_url, p.zalo, p.tiktok_url, p.youtube_url,
@@ -603,17 +618,12 @@ export default async function userRoutes(fastify) {
           $2, $3, NOW(), $4, NOW(), NOW())
       `, [id, normalizedEmail, encryptedPassword, meta])
 
-      const { rows: cs } = await pool.query(
-        `SELECT COALESCE(value::int, 20) AS v FROM admin_settings WHERE key = 'default_credits'`
-      )
-      const defaultCredits = cs[0]?.v ?? 20
-
-      await pool.query(`
+      const { rows: created } = await pool.query(`
         INSERT INTO profiles (id, full_name, role, credits, updated_at)
-        VALUES ($1, $2, $3, $4, NOW())
-      `, [id, full_name ?? null, role, defaultCredits])
+        VALUES ($1, $2, $3, ${DEFAULT_CREDITS_SQL}, NOW()) RETURNING credits
+      `, [id, full_name ?? null, role])
 
-      return reply.status(201).send({ id, email: normalizedEmail, role, full_name: full_name ?? null, credits: defaultCredits })
+      return reply.status(201).send({ id, email: normalizedEmail, role, full_name: full_name ?? null, credits: created[0].credits })
     } catch (err) {
       fastify.log.error(err)
       return reply.status(500).send({ error: 'Lỗi tạo tài khoản', statusCode: 500 })

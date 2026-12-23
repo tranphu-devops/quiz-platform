@@ -157,7 +157,8 @@
 
   async function deleteExam(id) {
     if (!confirm($t('exams.confirmDelete'))) return
-    await examApi.remove(id)
+    const res = await examApi.remove(id)
+    if (!res.ok) return
     exams = exams.filter(e => e.id !== id)
   }
 

@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte'
   import { goto } from '$app/navigation'
+  import { auth } from '$lib/auth'
   import { user } from '$lib/stores/auth'
   import { userApi, badgeApi, reportApi, apiKeyApi, notificationApi } from '$lib/api'
   import ImageUpload from '$lib/components/ImageUpload.svelte'
@@ -287,6 +288,8 @@
       if (!res.ok) { upgradeError = d.error ?? $t('profile.upgradeError'); return }
       credits = d.new_balance
       upgradeSuccess = true
+      // The UI reads the role from the token — get one that says teacher.
+      await auth.refreshSession()
     } catch { upgradeError = $t('imageUpload.connectionError') } finally { upgradeLoading = false }
   }
 
@@ -344,32 +347,30 @@
             <div class="credits-lbl">{$t('profile.creditsCurrentLbl')}</div>
           </div>
 
-          {#if $user?.role === 'student'}
-            {#if upgradeSuccess}
-              <div class="ix-success" style="margin-top:16px">
-                {$t('profile.upgradeSuccessMsg')}
-              </div>
-            {:else}
-              <div class="upgrade-box">
-                <div class="upgrade-title">{$t('profile.upgradeTitle')}</div>
-                <p class="upgrade-desc">
-                  {$t('profile.upgradeDesc')}
-                  <strong style="color:var(--ix-cta-green-bg)">{$t('examDetail.creditAmount', { n: teacherUpgradeCost })}</strong>
-                </p>
-                {#if upgradeError}<p class="ix-error">{upgradeError}</p>{/if}
-                {#if insufficientCredits}
-                  <p class="ix-note">{$t('profile.needMoreCreditsUpgrade', { n: teacherUpgradeCost - credits })}</p>
-                {/if}
-                <Button
-                  variant="cta"
-                  onclick={() => showUpgradeConfirm = true}
-                  disabled={upgradeLoading || insufficientCredits}
-                  loading={upgradeLoading}
-                >
-                  {$t('profile.buyTeacherPackage', { n: teacherUpgradeCost })}
-                </Button>
-              </div>
-            {/if}
+          {#if upgradeSuccess}
+            <div class="ix-success" style="margin-top:16px">
+              {$t('profile.upgradeSuccessMsg')}
+            </div>
+          {:else if $user?.role === 'student'}
+            <div class="upgrade-box">
+              <div class="upgrade-title">{$t('profile.upgradeTitle')}</div>
+              <p class="upgrade-desc">
+                {$t('profile.upgradeDesc')}
+                <strong style="color:var(--ix-cta-green-bg)">{$t('examDetail.creditAmount', { n: teacherUpgradeCost })}</strong>
+              </p>
+              {#if upgradeError}<p class="ix-error">{upgradeError}</p>{/if}
+              {#if insufficientCredits}
+                <p class="ix-note">{$t('profile.needMoreCreditsUpgrade', { n: teacherUpgradeCost - credits })}</p>
+              {/if}
+              <Button
+                variant="cta"
+                onclick={() => showUpgradeConfirm = true}
+                disabled={upgradeLoading || insufficientCredits}
+                loading={upgradeLoading}
+              >
+                {$t('profile.buyTeacherPackage', { n: teacherUpgradeCost })}
+              </Button>
+            </div>
           {:else}
             <p class="ix-note" style="margin-top:12px">{@html $t('profile.accountNoUpgrade', { role: $t(`roles.${$user?.role}`) })}</p>
           {/if}

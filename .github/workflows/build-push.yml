@@ -26,7 +26,6 @@ jobs:
       fail-fast: false
       matrix:
         service:
-          - auth-service
           - user-service
           - exam-service
           - submission-service

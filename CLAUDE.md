@@ -143,8 +143,6 @@ Browser → Nginx :80
 
 Nginx has two `server` blocks: `novaquiz.net`/`www.novaquiz.net` (landing page at `/`) and a `default_server` for everything else (local dev, and prod `app.novaquiz.net`). Internal service-to-service calls use Docker network hostnames directly, never through Nginx.
 
-> `apps/auth-service/` is a legacy prototype, not wired into compose/Nginx — ignore it.
-
 ### Auth flow — GoTrue + local JWT verification
 **GoTrue** (`supabase/gotrue:v2.151.0`) handles signup, login, Google OAuth, JWT issuance. Claims: `sub`→`req.user.id`, `email`→`req.user.email`. **The app role is not taken from the token** — `req.user.role` is `quiz_users.profiles.role` (`student|teacher|admin|banned`), read on every request. `user_metadata.role` is still written alongside it (the frontend reads it to decide what UI to show) but `user_metadata` is account-owned data in GoTrue, not an authorization claim, so no backend may authorize on it. The token's top-level `role` is always `"authenticated"` (GoTrue-internal). **No passwords for end users** — login is Google OAuth or passwordless email magic link (`signInWithOtp`, `apps/frontend/src/routes/login/+page.svelte`), both provisioning the same `auth.users`/`profiles` rows keyed by email/`sub`. GoTrue's SMTP relays through Resend (`docker-compose.yml`, reusing `RESEND_API_KEY`), `GOTRUE_MAILER_OTP_EXP: 600` (magic links expire in 10 min). Locked-out recovery: admin changes the user's email via `PATCH /admin/users/:id/email` (`/admin/users/:id/edit`) — no self-service password reset.
 
@@ -414,7 +412,7 @@ The only server-rendered, crawlable part of the app. Everything else on `app.nov
 Contact form posts JSON to `POST /api/notifications/contact` (`apps/notification-service/src/routes/contact.js`) — the one unauthenticated public route in that service, bypasses the subscription/queue system, sends directly via the Resend adapter to `CONTACT_EMAIL_TO`. Rate-limited 5/min (route-level, tighter than the service's global 300/min).
 
 ### CI/CD
-- `build-push.yml` — on push to `main`; multi-platform (amd64+arm64) images to GHCR. Matrix: `auth-service` (legacy, built not deployed), `user/exam/submission/interaction/generator/notification/grader-service`, `frontend`.
+- `build-push.yml` — on push to `main`; multi-platform (amd64+arm64) images to GHCR. Matrix: `user/exam/submission/interaction/generator/notification/grader-service`, `frontend`.
 - `test.yml` — unit/route suites on every PR; also called by `build-push.yml` as a required first job.
 - `deploy.yml` — after `build-push.yml` succeeds; SSHs into prod, runs `deploy.sh --update` (which first writes a `pg_dump` snapshot to `/opt/quiz-platform/backups/`, keeping the last 7, since the update runs migrations).
 - `cleanup-images.yml` — weekly (Sun 00:00 ICT); deletes GHCR versions beyond 5 most recent, keeps semver releases.
@@ -439,7 +437,7 @@ Contact form posts JSON to `POST /api/notifications/contact` (`apps/notification
 - **Who sees the answer key:** `results_detail.questions` is returned only when the attempt passed **and** the exam has `show_explanation` — `redactResults()` in submission-service applies this to `GET /submissions/:id` (owner) and `guest-submit`; otherwise the array is empty. The stored JSON is always complete; exam owners and admins get it in full. Teachers read submissions to their own exams only.
 - **Admin settings are allowlisted:** `SETTING_RULES` in `user-service/src/routes/users.js` names every key `PUT /admin/settings` accepts and its value shape — a new setting needs an entry there or the save 400s.
 - **Public settings:** `GET /api/users/public/settings` — `teacher_upgrade_cost`, `default_credits`, `default_exam_cost`, no auth.
-- **Teacher upgrade:** `POST /api/users/upgrade-to-teacher` — deducts credits, updates `auth.users.raw_user_meta_data` directly; user must log out/in for new role to apply.
+- **Teacher upgrade:** `POST /api/users/upgrade-to-teacher` — charges and sets `profiles.role` in one UPDATE, mirrors the role into `auth.users.raw_user_meta_data`; the frontend then calls `auth.refreshSession()`, so no re-login is needed.
 - **Session credit flag:** take-page stores `credit_deducted: true` in localStorage to avoid double-charging on refresh.
 - **Single-device exam session:** `POST /submissions/start` issues a UUID `exam_session_id`; every `PUT /submissions/:id/progress` and `POST /submissions/:id/submit` must pass it in the `x-exam-session` header — missing or mismatched → 409 (blocks a second tab/device). Stale session (>300s, `SESSION_STALE_SECS`) may be claimed by a new one. `GET /submissions/active?exam_id=` returns any existing `in_progress` submission.
 - **Scheduled publish:** `exams.scheduled_at` future + `is_published=true` → visible but locked (live countdown, `POST /submissions/start` blocked with 423). Create/edit forms: draft/now/scheduled selector. `PUT /exams/:id` uses `(has_scheduled_at, scheduled_at_val)` pair so `null` can clear it.

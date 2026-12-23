@@ -334,3 +334,26 @@ test('guest-submit: no per-question detail unless passed and review is enabled',
   assert.deepEqual((await post({})).json().results_detail.questions, []) // failed
   assert.equal((await post({ q1: 'A' })).json().results_detail.questions[0].correct_answer, 'A')
 })
+
+test('start: an expired attempt graded inline still goes through the badge check', async () => {
+  const query = pool.query, fetch = globalThis.fetch
+  const row = { ...inProgress({ expires_at: new Date(Date.now() - 60e3), answers: { q1: 'A' } }) }
+  let badgeCheck
+  pool.query = async (sql, params) => {
+    // Return only the columns the route actually selected.
+    if (/status = 'in_progress'\s+LIMIT 1/.test(sql)) {
+      const cols = sql.match(/SELECT (.*?) FROM/)[1].split(', ')
+      return { rows: [Object.fromEntries(cols.map(c => [c, row[c]]))] }
+    }
+    return query(sql, params)
+  }
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes('check-badge')) { badgeCheck = String(url); return Response.json([]) }
+    return fetch(url, opts)
+  }
+  await (await app()).inject({
+    method: 'POST', url: '/submissions/start', payload: { exam_id: EXAM_ID },
+    headers: { authorization: `Bearer ${token(STUDENT)}` }
+  })
+  assert.match(badgeCheck ?? '', new RegExp(`exam_id=${EXAM_ID}`))
+})

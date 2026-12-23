@@ -136,3 +136,20 @@ test('API key is refused outside /upload', async () => {
   const res = await (await app()).inject({ url: '/admin/users', headers: { 'x-api-key': 'qz_live_whatever' } })
   assert.equal(res.statusCode, 401)
 })
+
+test('first profile creation is always a student, whatever the client or token claims', async () => {
+  const f = await app()
+  await f.inject({ method: 'PUT', url: `/${ME}`, payload: { full_name: 'New', role: 'admin' }, headers: { authorization: `Bearer ${token(ME, 'teacher')}` } })
+  const sql = calls.find(s => /INSERT INTO profiles/.test(s))
+  assert.match(sql, /VALUES \(\$1, \$2, \$3, 'student'/)
+  assert.doesNotMatch(sql, /role\s*=/)
+})
+
+test('admin role change for an unknown user → 404', async () => {
+  dbRole = 'admin'
+  const res = await (await app()).inject({
+    method: 'PATCH', url: `/admin/users/${OTHER}/role`, payload: { role: 'banned' },
+    headers: { authorization: `Bearer ${token(ME)}` }
+  })
+  assert.equal(res.statusCode, 404)
+})

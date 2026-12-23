@@ -58,7 +58,8 @@ export default async function adminImageRoutes(fastify) {
           throw new Error(`Cập nhật exam-service thất bại (${patchRes.status})`)
         }
 
-        await deleteFromS3(exam.cover_image_url)
+        // The old object is left for the admin "unused images" cleanup, which
+        // checks references first: the URL is author-supplied and may be shared.
         result.normalized++
       } catch (err) {
         fastify.log.error(err)

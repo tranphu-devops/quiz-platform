@@ -13,11 +13,30 @@ const BASE_BACKOFF_SECONDS = 30
 // transaction — an HTTP call to Pushover/Resend/Telegram must never hold a
 // DB lock open.
 export async function tick() {
-  const claimed = await claimBatch()
-  if (claimed.length === 0) return
-  console.log(`[notification] dispatching ${claimed.length} queued notification(s)`)
-  for (const row of claimed) {
-    await dispatchOne(row)
+  try {
+    const claimed = await claimBatch()
+    if (claimed.length === 0) return
+    console.log(`[notification] dispatching ${claimed.length} queued notification(s)`)
+    for (const row of claimed) {
+      await dispatchOne(row)
+    }
+  } catch (err) {
+    // Database unreachable: nothing to do but wait for the next poll.
+    console.error('[notification] tick failed:', err.message)
+  }
+}
+
+// Rows claimed by a process that stopped before sending them would otherwise
+// stay 'processing' forever. Call once at startup, before the first tick.
+// ponytail: assumes a single worker instance; needs a claimed_at lease if scaled out.
+export async function requeueInterrupted() {
+  try {
+    const { rowCount } = await pool.query(
+      `UPDATE notification_queue SET status = 'pending' WHERE status = 'processing'`
+    )
+    if (rowCount > 0) console.log(`[notification] requeued ${rowCount} interrupted notification(s)`)
+  } catch (err) {
+    console.error('[notification] requeue failed:', err.message)
   }
 }
 

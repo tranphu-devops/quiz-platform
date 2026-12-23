@@ -17,8 +17,10 @@ export async function enqueue({ event, recipients = [], payload = {} }) {
     const rows = []
     const adminKey = `${event}.admin`
     const adminSubs = await client.query(
-      `SELECT user_id, channel FROM notification_subscriptions
-       WHERE event_type = $1 AND enabled`,
+      // Current admins only: a subscription row outlives the role it was made under.
+      `SELECT s.user_id, s.channel FROM notification_subscriptions s
+       JOIN quiz_users.profiles p ON p.id = s.user_id AND p.role = 'admin'
+       WHERE s.event_type = $1 AND s.enabled`,
       [adminKey]
     )
     for (const sub of adminSubs.rows) {

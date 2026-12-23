@@ -537,7 +537,7 @@ export const ja = {
     creditsTitle: 'クレジット & アップグレード',
     creditsSubtitle: 'クレジット残高とアカウントアップグレードのオプション。',
     creditsCurrentLbl: '現在のクレジット',
-    upgradeSuccessMsg: 'アップグレードが完了しました！講師ロールを有効にするため、ログアウトして再度ログインしてください。',
+    upgradeSuccessMsg: 'アップグレードが完了しました！アカウントは講師になりました。',
     upgradeTitle: '講師にアップグレード',
     upgradeDesc: '自分の試験を作成・管理できます。費用:',
     needMoreCreditsUpgrade: 'アップグレードにはあと{n}クレジット必要です。',
@@ -612,7 +612,7 @@ export const ja = {
     statusAnswered: '返信済み',
     teacherResponseLabel: '講師からの返信',
     confirmUpgradeTitle: 'アップグレードの確認',
-    confirmUpgradeMsg: '<strong>{n}クレジット</strong>を使用してアカウントを講師にアップグレードします。アップグレード後、有効にするためログアウトして再度ログインしてください。',
+    confirmUpgradeMsg: '<strong>{n}クレジット</strong>を使用してアカウントを講師にアップグレードします。',
   },
   admin: {
     emailPasswordRequired: 'メールアドレスとパスワードは必須です',

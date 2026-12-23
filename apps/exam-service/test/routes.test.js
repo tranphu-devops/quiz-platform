@@ -34,7 +34,7 @@ beforeEach(() => {
     if (/FROM quiz_users\.profiles/.test(sql)) return { rows: dbRoles[params[0]] ? [{ role: dbRoles[params[0]] }] : [] }
     if (/^SELECT \* FROM exams WHERE id/.test(sql)) return { rows: state.exam ? [state.exam] : [] }
     if (/COUNT\(\*\)::int AS n FROM questions/.test(sql)) return { rows: [{ n: state.questions.length }] }
-    if (/^SELECT \* FROM questions/.test(sql)) return { rows: state.questions }
+    if (/^SELECT (q\.)?\* FROM questions/.test(sql)) return { rows: state.questions }
     if (/INSERT INTO questions/.test(sql)) {
       state.inserted = { correct_answer: params[4], options: JSON.parse(params[3]), question_type: params[8] }
       return { rows: [state.inserted] }
@@ -164,4 +164,19 @@ test('a token claiming teacher does not get teacher rights when profiles says st
     headers: { authorization: `Bearer ${forged}` }
   })
   assert.equal(res.statusCode, 403)
+})
+
+test('PUT /exams/:id: explicit null clears a nullable field, an omitted one is kept', async () => {
+  const fake = pool.query
+  let params
+  pool.query = async (sql, p) => {
+    if (/^UPDATE exams SET/.test(sql)) { params = p; return { rows: [state.exam] } }
+    return fake(sql, p)
+  }
+  const res = await (await app()).inject({
+    method: 'PUT', url: `/exams/${EXAM_ID}`, payload: { max_attempts: null },
+    headers: { authorization: `Bearer ${token(T1, 'teacher')}` }
+  })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(params.slice(17), [false, false, true]) // cover, passing_score, max_attempts
 })
