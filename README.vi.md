@@ -20,8 +20,6 @@
 | frontend | 3000 | 4000 | SvelteKit 5 SPA (SSR tắt) |
 | nginx | 80 | 80 | Reverse proxy / ingress |
 
-> `apps/auth-service/` là prototype cũ, không gắn vào Compose/Nginx — bỏ qua.
-
 ## Quick Start
 
 **Prerequisites:** Docker, Docker Compose

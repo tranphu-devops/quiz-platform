@@ -20,8 +20,6 @@
 | frontend | 3000 | 4000 | SvelteKit 5 SPA(SSR 無効) |
 | nginx | 80 | 80 | リバースプロキシ / 唯一のイングレス |
 
-> `apps/auth-service/` は旧プロトタイプで Compose/Nginx に組み込まれていません — 無視してください。
-
 ## クイックスタート
 
 **前提条件:** Docker, Docker Compose

@@ -20,8 +20,6 @@ An online quiz platform (create, publish, and take exams) built as a microservic
 | frontend | 3000 | 4000 | SvelteKit 5 SPA (SSR disabled) |
 | nginx | 80 | 80 | Reverse proxy / single ingress |
 
-> `apps/auth-service/` is a legacy prototype, not wired into Compose/Nginx — ignore it.
-
 ## Quick Start
 
 **Prerequisites:** Docker, Docker Compose

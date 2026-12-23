@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 - **Nới giới hạn request cho phần làm bài** (Nginx: 20 request/phút lên 2 request/giây mỗi IP) để cả lớp dùng chung mạng không bị rớt lưu tự động.
 - "Chuẩn hoá ảnh bìa" không còn tự xoá ảnh gốc; dọn ở tab "Lưu trữ".
 
+### Removed
+- **Xoá `apps/auth-service`** (bản thử nghiệm cũ, không được deploy) khỏi repo và khỏi CI. Đăng nhập vẫn dùng GoTrue như trước.
+
 ### Fixed
 - **Người dùng đăng ký lần đầu hiện đúng là học viên trong trang quản trị** — trước đây role bị trống và không được tính vào số học viên. Trang quản trị nay đọc role từ hồ sơ trong database.
 - **Đổi role hoặc khoá một tài khoản chưa từng mở ứng dụng nay có hiệu lực** (trước đây thay đổi bị bỏ qua).
