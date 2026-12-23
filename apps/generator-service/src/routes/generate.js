@@ -68,10 +68,8 @@ async function fetchWithRetry(url, options) {
 // otherwise trigger at Cloudflare's own edge timeout (~100s, independent of
 // and shorter than Nginx's 180s proxy_read_timeout — not configurable without
 // an Enterprise plan), since the HTTP response no longer waits on the LLM.
-// Known v1 limitation: a generator-service crash/restart mid-generation
-// leaves the job stuck in 'processing' forever (no startup reconciliation
-// like grader-service's stale in_progress sweep) — acceptable for now since
-// the teacher can just retry.
+// A restart mid-generation kills the work; failInterruptedJobs() closes those
+// jobs at the next startup and refundInterruptedJobs() returns the credits.
 async function createProcessingJob(fields) {
   const { rows } = await pool.query(
     `INSERT INTO generation_jobs
@@ -111,6 +109,39 @@ async function refundCredits(userId, amount, log) {
     log.error({ err, userId, amount }, 'credit refund failed')
   }
   return false
+}
+
+// Every job still 'processing' at startup belonged to a process that is gone.
+// Call before listening, so no job of this process can be caught by it.
+// ponytail: assumes a single instance; needs a heartbeat column if scaled out.
+export async function failInterruptedJobs(log) {
+  const { rowCount } = await pool.query(
+    `UPDATE generation_jobs
+     SET status = 'failed', completed_at = NOW(),
+         error_message = 'Hệ thống khởi động lại khi đang tạo đề. Vui lòng thử lại.',
+         error_detail = jsonb_build_object('source', 'generator-service', 'reason', 'interrupted', 'credits_refunded', false)
+     WHERE status = 'processing'`
+  )
+  if (rowCount > 0) log.warn({ count: rowCount }, 'closed generation jobs interrupted by a restart')
+}
+
+// Refunds interrupted jobs not refunded yet. Returns how many are still owed
+// (user-service may be starting up too), so the caller can try again.
+export async function refundInterruptedJobs(log) {
+  const { rows } = await pool.query(
+    `SELECT id, user_id, credits_charged FROM generation_jobs
+     WHERE status = 'failed' AND credits_charged > 0
+       AND error_detail @> '{"reason": "interrupted", "credits_refunded": false}'`
+  )
+  let owed = 0
+  for (const job of rows) {
+    if (!await refundCredits(job.user_id, job.credits_charged, log)) { owed++; continue }
+    await pool.query(
+      `UPDATE generation_jobs SET error_detail = error_detail || '{"credits_refunded": true}' WHERE id = $1`,
+      [job.id]
+    )
+  }
+  return owed
 }
 
 async function importExam(authHeader, { title, description, tags, questions }, creditCost, language) {
