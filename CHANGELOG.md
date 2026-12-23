@@ -27,6 +27,7 @@ All notable changes to this project will be documented in this file.
 - **Ảnh bìa và ảnh câu hỏi dung lượng lớn không còn bị cắt nhầm thành cỡ avatar 256×256.**
 - **Làm bài**: đồng hồ chạy đúng khi tab ở nền; vào lại bài đang làm giữ đúng thời gian còn lại và đáp án đã lưu; nộp bài tự gửi lại khi hệ thống bận.
 - **Đề bị xoá khi học viên đang làm vẫn được chấm** thay vì kẹt mãi ở trạng thái đang làm.
+- **Tạo đề AI bị gián đoạn do hệ thống khởi động lại nay báo lỗi và hoàn credit** thay vì kẹt mãi ở "đang xử lý". Các lượt đã kẹt từ trước cũng được hoàn ở lần khởi động đầu tiên.
 - **Đề AI tạo bằng tiếng Anh nay được gắn đúng ngôn ngữ**; tạo lỗi giữa chừng không để lại bản nháp dở.
 - **Thông báo đang gửi dở khi service khởi động lại nay được gửi lại**; tuỳ chọn thông báo và danh sách nhận tin tuân theo role hiện tại.
 - Xoá được mô tả và huy hiệu của bộ sưu tập khi sửa.
