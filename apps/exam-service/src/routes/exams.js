@@ -95,21 +95,29 @@ export default async function examRoutes(fastify) {
     await verifyAuth(req, reply)
   })
 
-  // Internal endpoint for submission-service grading (not via Nginx)
+  // Internal endpoint for submission-service grading (not via Nginx).
+  // ?include_deleted=1 lets an attempt already in progress still be graded
+  // after its author deletes the exam; the cascade stamps the questions with
+  // the exam's own deleted_at, which tells them from ones removed earlier.
   fastify.get('/exams/internal/:id', { config: { rateLimit: { max: 100, timeWindow: '1 minute' } } }, async (req, reply) => {
     if (!isInternalRequest(req)) {
       return reply.status(403).send({ error: 'Forbidden', statusCode: 403 })
     }
 
     const { id } = req.params
+    const includeDeleted = req.query.include_deleted === '1'
     try {
-      const examResult = await pool.query('SELECT * FROM exams WHERE id = $1 AND deleted_at IS NULL', [id])
+      const examResult = await pool.query(
+        `SELECT * FROM exams WHERE id = $1 ${includeDeleted ? '' : 'AND deleted_at IS NULL'}`, [id]
+      )
       if (examResult.rows.length === 0) {
         return reply.status(404).send({ error: 'Exam not found', statusCode: 404 })
       }
 
       const questionsResult = await pool.query(
-        'SELECT * FROM questions WHERE exam_id = $1 AND deleted_at IS NULL ORDER BY order_index',
+        `SELECT q.* FROM questions q JOIN exams e ON e.id = q.exam_id
+         WHERE q.exam_id = $1 AND (q.deleted_at IS NULL OR q.deleted_at = e.deleted_at)
+         ORDER BY q.order_index`,
         [id]
       )
 
@@ -452,7 +460,7 @@ export default async function examRoutes(fastify) {
   })
 
   // PUT /exams/:id/questions/:qid
-  fastify.put('/exams/:id/questions/:qid', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+  fastify.put('/exams/:id/questions/:qid', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { id, qid } = req.params
     const { content, image_url, options, correct_answer: ca2, points, order_index, explanation, question_type } = req.body ?? {}
     const body = req.body ?? {}
@@ -518,7 +526,7 @@ export default async function examRoutes(fastify) {
   })
 
   // DELETE /exams/:id/questions/:qid — soft delete
-  fastify.delete('/exams/:id/questions/:qid', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+  fastify.delete('/exams/:id/questions/:qid', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { id, qid } = req.params
 
     try {

@@ -1,5 +1,5 @@
 <script>
-  import { examApi, submissionApi, userApi } from '$lib/api'
+  import { retry429, examApi, submissionApi, userApi } from '$lib/api'
   import { user } from '$lib/stores/auth'
   import { goto } from '$app/navigation'
   import { onMount, onDestroy } from 'svelte'
@@ -184,8 +184,7 @@
           submissionId = activeSub.id
           expiresAt = activeSub.expires_at
           sessionId = activeSub.session_id ?? null
-          const remaining = Math.max(0, Math.floor((new Date(expiresAt) - Date.now()) / 1000))
-          await _beginExam(id, { answers: activeSub.answers ?? {}, timeLeft: remaining })
+          await _beginExam(id, { answers: activeSub.answers ?? {}, timeLeft: secondsUntil(expiresAt) })
           return
         }
       }
@@ -248,21 +247,32 @@
       submissionId = startData.submission_id
       expiresAt = startData.expires_at
       sessionId = startData.session_id ?? null
-      await _beginExam(id, null)
+      await _beginExam(id, startData.resumed
+        ? { answers: startData.answers, timeLeft: secondsUntil(expiresAt) }
+        : null)
     } catch {
       error = $t('imageUpload.connectionError')
       loading = false
     }
   }
 
+  function secondsUntil(iso) {
+    return Math.max(0, Math.floor((new Date(iso) - Date.now()) / 1000))
+  }
+
   async function _beginExam(id, saved) {
     if (saved?.answers) answers = saved.answers
-    timeLeft = saved?.timeLeft > 0 ? saved.timeLeft : (exam.time_limit ?? 30) * 60
+    // A resumed attempt keeps its remaining time, even when that is zero (it is
+    // then submitted right away). Only a fresh or guest run gets the full limit.
+    const resumed = submissionId && saved
+    timeLeft = resumed || saved?.timeLeft > 0 ? (saved.timeLeft ?? 0) : (exam.time_limit ?? 30) * 60
+    // Count against the clock: browsers throttle timers in background tabs.
+    const deadline = Date.now() + timeLeft * 1000
     saveSession(exam.id)
     // Touch session immediately so server sees it as active
     if (submissionId) submissionApi.saveProgress(submissionId, answers, sessionId).catch(() => {})
     timer = setInterval(() => {
-      timeLeft--
+      timeLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
       saveSession(exam.id)
       if (timeLeft <= 0) { clearInterval(timer); clearInterval(heartbeatTimer); submitExam() }
     }, 1000)
@@ -301,7 +311,7 @@
     if (!$user) {
       clearInterval(timer); clearInterval(heartbeatTimer); submitting = true
       try {
-        const res = await submissionApi.guestSubmit(exam.id, answers)
+        const res = await retry429(() => submissionApi.guestSubmit(exam.id, answers))
         const data = await res.json()
         if (!res.ok) { error = data.error ?? $t('examTake.submitError'); submitting = false; return }
         clearSession(exam.id)
@@ -320,7 +330,7 @@
     }
     clearInterval(timer); clearInterval(heartbeatTimer); submitting = true
     try {
-      const res = await submissionApi.submitById(submissionId, answers, sessionId)
+      const res = await retry429(() => submissionApi.submitById(submissionId, answers, sessionId))
       if (res.status === 409) {
         const d = await res.json().catch(() => ({}))
         if (d.reason === 'session_conflict') {

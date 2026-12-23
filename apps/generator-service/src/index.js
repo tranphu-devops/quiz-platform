@@ -2,7 +2,7 @@ import Fastify from 'fastify'
 import cors from '@fastify/cors'
 import multipart from '@fastify/multipart'
 import rateLimit from '@fastify/rate-limit'
-import generateRoutes from './routes/generate.js'
+import generateRoutes, { failInterruptedJobs, refundInterruptedJobs } from './routes/generate.js'
 import { pool } from './db.js'
 import { isInternalRequest } from './lib/internalKey.js'
 
@@ -41,8 +41,19 @@ fastify.get('/health', { config: { rateLimit: { max: 60, timeWindow: '1 minute' 
 fastify.register(generateRoutes)
 
 try {
+  await failInterruptedJobs(fastify.log)
   await fastify.listen({ port: Number(process.env.PORT) || 3006, host: '0.0.0.0' })
 } catch (err) {
   fastify.log.error(err)
   process.exit(1)
 }
+
+// Keep trying until every interrupted job has its credits back.
+async function settleRefunds() {
+  const owed = await refundInterruptedJobs(fastify.log).catch((err) => {
+    fastify.log.error(err)
+    return 1
+  })
+  if (owed > 0) setTimeout(settleRefunds, 60_000)
+}
+settleRefunds()

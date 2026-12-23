@@ -199,8 +199,8 @@
   async function togglePublish() {
     publishing = true
     try {
-      await examApi.update(exam.id, { is_published: !exam.is_published })
-      exam = { ...exam, is_published: !exam.is_published }
+      const res = await examApi.update(exam.id, { is_published: !exam.is_published })
+      if (res.ok) exam = { ...exam, is_published: !exam.is_published }
     } finally {
       publishing = false
     }
