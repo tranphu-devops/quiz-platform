@@ -165,3 +165,18 @@ test('a token claiming teacher does not get teacher rights when profiles says st
   })
   assert.equal(res.statusCode, 403)
 })
+
+test('PUT /exams/:id: explicit null clears a nullable field, an omitted one is kept', async () => {
+  const fake = pool.query
+  let params
+  pool.query = async (sql, p) => {
+    if (/^UPDATE exams SET/.test(sql)) { params = p; return { rows: [state.exam] } }
+    return fake(sql, p)
+  }
+  const res = await (await app()).inject({
+    method: 'PUT', url: `/exams/${EXAM_ID}`, payload: { max_attempts: null },
+    headers: { authorization: `Bearer ${token(T1, 'teacher')}` }
+  })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(params.slice(17), [false, false, true]) // cover, passing_score, max_attempts
+})

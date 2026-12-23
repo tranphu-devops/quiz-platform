@@ -4,9 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased] — 2026-11-30
+## [Unreleased] — 2026-12-23
+
+### Changed
+- **Nâng cấp lên Teacher có hiệu lực ngay trên giao diện**, không cần đăng xuất/đăng nhập lại.
+- Gộp các câu truy vấn trùng lặp của danh sách đề thi và bộ sưu tập trong exam-service.
 
 ### Fixed
+- **Người dùng đăng ký lần đầu hiện đúng là học viên trong trang quản trị** — trước đây role bị trống và không được tính vào số học viên. Trang quản trị nay đọc role từ hồ sơ trong database.
+- **Đổi role hoặc khoá một tài khoản chưa từng mở ứng dụng nay có hiệu lực** (trước đây thay đổi bị bỏ qua).
+- **Bấm nâng cấp Teacher nhiều lần liên tiếp chỉ bị trừ credit một lần.**
+- **Xoá được điểm đậu, giới hạn số lần thi, ảnh bìa, ảnh và giải thích của câu hỏi khi sửa đề** — trước đây để trống rồi lưu thì giá trị cũ vẫn còn. Với Teacher API, gửi `null` cho các trường này nay sẽ xoá giá trị.
+- **Bộ sưu tập có đề đã xoá vẫn nhận được huy hiệu**; đề đã xoá không còn hiện trong bộ sưu tập.
+- **Bài hết giờ được chấm khi bắt đầu lượt mới nay cũng được xét huy hiệu.**
+- Số đề trong bảng bộ sưu tập của trang quản trị không còn bị nhân lên theo số người có huy hiệu.
+- Xem hồ sơ người khác qua API không còn trả Zalo; sửa bình luận cũng giới hạn 2000 ký tự như khi tạo.
 - **Người dùng có thể xoá ảnh của người khác khi tải ảnh mới lên** — nay chỉ xoá được ảnh do chính mình tải lên. Ảnh tải lên trước bản này không còn tự xoá khi thay; dọn ở `/admin` → tab "Lưu trữ".
 - **Phần giải thích đáp án viết bằng Markdown được lọc mã độc** trước khi hiển thị.
 - **Hồ sơ công khai không còn trả email, năm sinh, giới tính, Zalo.**

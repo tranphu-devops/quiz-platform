@@ -537,7 +537,7 @@ export const vi = {
     creditsTitle: 'Credits & Nâng cấp',
     creditsSubtitle: 'Số dư credit và tuỳ chọn nâng cấp tài khoản.',
     creditsCurrentLbl: 'credits hiện tại',
-    upgradeSuccessMsg: 'Nâng cấp thành công! Vui lòng đăng xuất và đăng nhập lại để kích hoạt role Teacher.',
+    upgradeSuccessMsg: 'Nâng cấp thành công! Tài khoản của bạn đã là Teacher.',
     upgradeTitle: 'Nâng cấp lên Teacher',
     upgradeDesc: 'Tạo và quản lý bài thi của riêng bạn. Chi phí:',
     needMoreCreditsUpgrade: 'Bạn cần thêm {n} credit để nâng cấp.',
@@ -612,7 +612,7 @@ export const vi = {
     statusAnswered: 'Đã trả lời',
     teacherResponseLabel: 'Phản hồi từ giáo viên',
     confirmUpgradeTitle: 'Xác nhận nâng cấp',
-    confirmUpgradeMsg: 'Bạn sẽ dùng <strong>{n} credit</strong> để nâng cấp tài khoản lên Teacher. Sau khi nâng cấp, vui lòng đăng xuất và đăng nhập lại để kích hoạt.',
+    confirmUpgradeMsg: 'Bạn sẽ dùng <strong>{n} credit</strong> để nâng cấp tài khoản lên Teacher.',
   },
   admin: {
     emailPasswordRequired: 'Email và mật khẩu là bắt buộc',

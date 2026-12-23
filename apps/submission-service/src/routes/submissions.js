@@ -265,7 +265,7 @@ export default async function submissionRoutes(fastify) {
 
       // ── Resume or clean up any existing in_progress submission ─────────────
       const ipRes = await pool.query(
-        `SELECT id, expires_at, answers, exam_session_id, session_last_active FROM submissions
+        `SELECT id, user_id, exam_id, expires_at, answers, exam_session_id, session_last_active FROM submissions
           WHERE exam_id = $1 AND user_id = $2 AND status = 'in_progress'
           LIMIT 1`,
         [exam_id, req.user.id]

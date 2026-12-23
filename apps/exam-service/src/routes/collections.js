@@ -28,81 +28,41 @@ export default async function collectionRoutes(fastify) {
           : 'collections:list:student'
 
       return await getOrSet(cacheKey, 60, async () => {
-        let rows
-        if (req.user.role === 'admin') {
-          const r = await pool.query(`
-            SELECT c.*,
-              COALESCE(p.full_name, au.email, 'Unknown') AS creator_name,
-              COALESCE(json_agg(json_build_object('id', e.id, 'title', e.title) ORDER BY ce.position)
-                FILTER (WHERE e.id IS NOT NULL), '[]') AS exams,
-              COALESCE((
-                SELECT array_agg(DISTINCT t ORDER BY t)
-                FROM collection_exams ce2
-                JOIN exams e2 ON e2.id = ce2.exam_id
-                CROSS JOIN LATERAL unnest(COALESCE(e2.tags, ARRAY[]::text[])) AS t
-                WHERE ce2.collection_id = c.id
-              ), ARRAY[]::text[]) AS tags,
-              COUNT(DISTINCT sb.user_id)::int AS badge_count
-            FROM collections c
-            LEFT JOIN quiz_users.profiles p ON p.id = c.created_by
-            LEFT JOIN auth.users au ON au.id = c.created_by
-            LEFT JOIN collection_exams ce ON ce.collection_id = c.id
-            LEFT JOIN exams e ON e.id = ce.exam_id
-            LEFT JOIN quiz_submissions.student_badges sb ON sb.collection_id = c.id
-            WHERE c.deleted_at IS NULL
-            GROUP BY c.id, p.full_name, au.email ORDER BY c.created_at DESC`)
-          rows = r.rows
-        } else if (req.user.role === 'teacher') {
-          const r = await pool.query(`
-            SELECT c.*,
-              COALESCE(p.full_name, au.email, 'Unknown') AS creator_name,
-              COALESCE(json_agg(json_build_object('id', e.id, 'title', e.title) ORDER BY ce.position)
-                FILTER (WHERE e.id IS NOT NULL), '[]') AS exams,
-              COALESCE((
-                SELECT array_agg(DISTINCT t ORDER BY t)
-                FROM collection_exams ce2
-                JOIN exams e2 ON e2.id = ce2.exam_id
-                CROSS JOIN LATERAL unnest(COALESCE(e2.tags, ARRAY[]::text[])) AS t
-                WHERE ce2.collection_id = c.id
-              ), ARRAY[]::text[]) AS tags
-            FROM collections c
-            LEFT JOIN quiz_users.profiles p ON p.id = c.created_by
-            LEFT JOIN auth.users au ON au.id = c.created_by
-            LEFT JOIN collection_exams ce ON ce.collection_id = c.id
-            LEFT JOIN exams e ON e.id = ce.exam_id
-            WHERE c.created_by = $1 AND c.deleted_at IS NULL
-            GROUP BY c.id, p.full_name, au.email ORDER BY c.created_at DESC`, [req.user.id])
-          rows = r.rows
-        } else {
-          // Student: only published collections that have ≥1 published exam; only show published exams within
-          const r = await pool.query(`
-            SELECT c.*,
-              COALESCE(p.full_name, au.email, 'Unknown') AS creator_name,
-              COALESCE(json_agg(
-                json_build_object(
-                  'id', e.id, 'title', e.title, 'time_limit', e.time_limit,
+        const { role, id: userId } = req.user
+        const isAdmin = role === 'admin'
+        const isTeacher = role === 'teacher'
+        const isStudent = !isAdmin && !isTeacher
+        // Which member exams are visible — applied to both the list and the tags.
+        const visible = `e.deleted_at IS NULL${isStudent ? ' AND e.is_published = true' : ''}`
+        const studentFields = `, 'time_limit', e.time_limit,
                   'cover_image_url', e.cover_image_url, 'description', e.description,
-                  'passing_score', e.passing_score, 'credit_cost', e.credit_cost
-                ) ORDER BY ce.position
-              ) FILTER (WHERE e.id IS NOT NULL AND e.is_published = true), '[]') AS exams,
-              COALESCE((
-                SELECT array_agg(DISTINCT t ORDER BY t)
-                FROM collection_exams ce2
-                JOIN exams e2 ON e2.id = ce2.exam_id
-                CROSS JOIN LATERAL unnest(COALESCE(e2.tags, ARRAY[]::text[])) AS t
-                WHERE ce2.collection_id = c.id AND e2.is_published = true
-              ), ARRAY[]::text[]) AS tags
-            FROM collections c
-            LEFT JOIN quiz_users.profiles p ON p.id = c.created_by
-            LEFT JOIN auth.users au ON au.id = c.created_by
-            LEFT JOIN collection_exams ce ON ce.collection_id = c.id
-            LEFT JOIN exams e ON e.id = ce.exam_id
-            WHERE c.is_published = true AND c.deleted_at IS NULL
-            GROUP BY c.id, p.full_name, au.email
-            HAVING COUNT(DISTINCT e.id) FILTER (WHERE e.is_published = true) > 0
-            ORDER BY c.created_at DESC`)
-          rows = r.rows
-        }
+                  'passing_score', e.passing_score, 'credit_cost', e.credit_cost`
+
+        const { rows } = await pool.query(`
+          SELECT c.*,
+            COALESCE(p.full_name, au.email, 'Unknown') AS creator_name,
+            COALESCE(json_agg(
+              json_build_object('id', e.id, 'title', e.title${isStudent ? studentFields : ''}) ORDER BY ce.position
+            ) FILTER (WHERE e.id IS NOT NULL), '[]') AS exams,
+            COALESCE((
+              SELECT array_agg(DISTINCT t ORDER BY t)
+              FROM collection_exams ce2
+              JOIN exams e ON e.id = ce2.exam_id AND ${visible}
+              CROSS JOIN LATERAL unnest(COALESCE(e.tags, ARRAY[]::text[])) AS t
+              WHERE ce2.collection_id = c.id
+            ), ARRAY[]::text[]) AS tags
+            ${isAdmin ? ', (SELECT COUNT(*)::int FROM quiz_submissions.student_badges sb WHERE sb.collection_id = c.id) AS badge_count' : ''}
+          FROM collections c
+          LEFT JOIN quiz_users.profiles p ON p.id = c.created_by
+          LEFT JOIN auth.users au ON au.id = c.created_by
+          LEFT JOIN collection_exams ce ON ce.collection_id = c.id
+          LEFT JOIN exams e ON e.id = ce.exam_id AND ${visible}
+          WHERE c.deleted_at IS NULL
+            ${isTeacher ? 'AND c.created_by = $1' : ''}
+            ${isStudent ? 'AND c.is_published = true' : ''}
+          GROUP BY c.id, p.full_name, au.email
+          ${isStudent ? 'HAVING COUNT(e.id) > 0' : ''}
+          ORDER BY c.created_at DESC`, isTeacher ? [userId] : [])
         return rows
       })
     } catch (err) {
@@ -172,7 +132,7 @@ export default async function collectionRoutes(fastify) {
             ) FILTER (WHERE e.id IS NOT NULL), '[]') AS exams
           FROM collections c
           LEFT JOIN collection_exams ce ON ce.collection_id = c.id
-          LEFT JOIN exams e ON e.id = ce.exam_id
+          LEFT JOIN exams e ON e.id = ce.exam_id AND e.deleted_at IS NULL
           WHERE c.id = $1 AND c.deleted_at IS NULL
           GROUP BY c.id`, [id])
         return r.rows[0]
@@ -274,7 +234,9 @@ export default async function collectionRoutes(fastify) {
     try {
       const r = await pool.query(`
         SELECT c.id, c.title, c.badge_image_url,
-          (SELECT array_agg(ce2.exam_id) FROM collection_exams ce2 WHERE ce2.collection_id = c.id) AS exam_ids
+          (SELECT array_agg(ce2.exam_id) FROM collection_exams ce2
+             JOIN exams e ON e.id = ce2.exam_id AND e.deleted_at IS NULL
+            WHERE ce2.collection_id = c.id) AS exam_ids
         FROM collection_exams ce
         JOIN collections c ON c.id = ce.collection_id
         WHERE ce.exam_id = $1 AND c.is_published = true AND c.deleted_at IS NULL`, [exam_id])

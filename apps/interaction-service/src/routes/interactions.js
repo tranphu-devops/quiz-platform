@@ -94,6 +94,7 @@ export default async function interactionRoutes(fastify) {
     const { id } = req.params
     const content = (req.body?.content ?? '').trim()
     if (!content) return reply.status(400).send({ error: 'content required', statusCode: 400 })
+    if (content.length > 2000) return reply.status(400).send({ error: 'content too long', statusCode: 400 })
 
     const { rows } = await pool.query('SELECT * FROM quiz_interactions.comments WHERE id = $1', [id])
     const comment = rows[0]

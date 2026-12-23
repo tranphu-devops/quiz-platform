@@ -213,26 +213,17 @@ export default async function examRoutes(fastify) {
         ? (creator_id ? `exams:list:public:creator:${creator_id}` : 'exams:list:public')
         : (req.user.role === 'teacher' ? `exams:list:teacher:${req.user.id}` : 'exams:list:admin')
 
-      // Student list: only published exams, public fields only
-      const studentBase = `
-        SELECT e.id, e.title, e.description, e.cover_image_url, e.time_limit,
+      // Students, guests and creator pages: published exams, public fields only.
+      // Teacher (own exams) / admin (all): every column.
+      const isPublicView = isStudent || !!creator_id
+      const ownerId = creator_id || (!isStudent && req.user.role === 'teacher' ? req.user.id : null)
+      const fields = isPublicView
+        ? `e.id, e.title, e.description, e.cover_image_url, e.time_limit,
           e.passing_score, e.tags, e.credit_cost, e.created_at, e.scheduled_at,
-          e.created_by, e.languages,
-          COALESCE(p.full_name, au.email, 'Unknown') AS creator_name,
-          p.avatar_url AS creator_avatar,
-          COUNT(DISTINCT CASE WHEN (sp.role IS NULL OR sp.role != 'banned') THEN s.id END)::int AS submission_count,
-          COUNT(DISTINCT CASE WHEN (sp.role IS NULL OR sp.role != 'banned') AND (e.passing_score IS NULL OR s.percentage >= e.passing_score) THEN s.id END)::int AS pass_count,
-          (SELECT COUNT(*)::int FROM quiz_interactions.likes li WHERE li.exam_id = e.id) AS like_count,
-          (SELECT COUNT(*)::int FROM quiz_interactions.comments co WHERE co.exam_id = e.id) AS comment_count
-        FROM exams e
-        LEFT JOIN quiz_users.profiles p ON p.id = e.created_by
-        LEFT JOIN auth.users au ON au.id = e.created_by
-        LEFT JOIN quiz_submissions.submissions s ON s.exam_id = e.id
-        LEFT JOIN quiz_users.profiles sp ON sp.id = s.user_id`
-
-      // Teacher/admin: full fields + stats
-      const fullSelect = `
-        SELECT e.*,
+          e.created_by, e.languages`
+        : 'e.*'
+      const query = `
+        SELECT ${fields},
           COALESCE(p.full_name, au.email, 'Unknown') AS creator_name,
           p.avatar_url AS creator_avatar,
           COUNT(DISTINCT CASE WHEN (sp.role IS NULL OR sp.role != 'banned') THEN s.id END)::int AS submission_count,
@@ -244,23 +235,12 @@ export default async function examRoutes(fastify) {
         LEFT JOIN auth.users au ON au.id = e.created_by
         LEFT JOIN quiz_submissions.submissions s ON s.exam_id = e.id
         LEFT JOIN quiz_users.profiles sp ON sp.id = s.user_id
-      `
-      const group = 'GROUP BY e.id, p.full_name, p.avatar_url, au.email ORDER BY e.created_at DESC'
-
-      let query, params = []
-      if (isStudent || creator_id) {
-        if (creator_id) {
-          query = `${studentBase} WHERE e.is_published = true AND e.deleted_at IS NULL AND e.created_by = $1 GROUP BY e.id, p.full_name, p.avatar_url, au.email ORDER BY e.created_at DESC`
-          params = [creator_id]
-        } else {
-          query = `${studentBase} WHERE e.is_published = true AND e.deleted_at IS NULL GROUP BY e.id, p.full_name, p.avatar_url, au.email ORDER BY e.created_at DESC`
-        }
-      } else if (req.user.role === 'teacher') {
-        query = `${fullSelect} WHERE e.created_by = $1 AND e.deleted_at IS NULL ${group}`
-        params = [req.user.id]
-      } else {
-        query = `${fullSelect} WHERE e.deleted_at IS NULL ${group}`
-      }
+        WHERE e.deleted_at IS NULL
+          ${isPublicView ? 'AND e.is_published = true' : ''}
+          ${ownerId ? 'AND e.created_by = $1' : ''}
+        GROUP BY e.id, p.full_name, p.avatar_url, au.email
+        ORDER BY e.created_at DESC`
+      const params = ownerId ? [ownerId] : []
 
       return await getOrSet(cacheKey, 60, async () => {
         const result = await pool.query(query, params)
@@ -369,20 +349,22 @@ export default async function examRoutes(fastify) {
         return reply.status(400).send({ error: langs.error, statusCode: 400 })
       }
 
+      // Nullable columns are overwritten whenever the key is present, so an
+      // explicit null clears them (no pass mark, unlimited attempts, no cover).
       const result = await pool.query(
         `UPDATE exams SET
           title = COALESCE($1, title),
           description = COALESCE($2, description),
-          cover_image_url = COALESCE($3, cover_image_url),
+          cover_image_url = CASE WHEN $18 THEN $3 ELSE cover_image_url END,
           time_limit = COALESCE($4, time_limit),
-          passing_score = CASE WHEN $5::float IS NOT NULL THEN $5::float ELSE passing_score END,
+          passing_score = CASE WHEN $19 THEN $5::float ELSE passing_score END,
           is_published = COALESCE($6, is_published),
           tags = COALESCE($7, tags),
           show_explanation = COALESCE($8, show_explanation),
           allow_retake = COALESCE($10, allow_retake),
           credit_cost = COALESCE($11, credit_cost),
           cooldown_minutes = COALESCE($12, cooldown_minutes),
-          max_attempts = CASE WHEN $13::int IS NOT NULL THEN $13::int ELSE max_attempts END,
+          max_attempts = CASE WHEN $20 THEN $13::int ELSE max_attempts END,
           scheduled_at = CASE WHEN $14 THEN $15::timestamptz ELSE scheduled_at END,
           -- Always written as a pair: the CHECK on this table requires
           -- language = languages[1], and resolveLanguages() returns both or
@@ -390,7 +372,8 @@ export default async function examRoutes(fastify) {
           language = COALESCE($16, language),
           languages = COALESCE($17::text[], languages)
          WHERE id = $9 AND deleted_at IS NULL RETURNING *`,
-        [title, description === undefined ? null : sanitizeDescription(description), cover_image_url ?? null, time_limit, passing_score ?? null, is_published, tags ?? null, show_explanation ?? null, id, allow_retake ?? null, credit_cost ?? null, cooldown_minutes ?? null, max_attempts ?? null, has_scheduled_at, scheduled_at_val, langs.language ?? null, langs.languages ?? null]
+        [title, description === undefined ? null : sanitizeDescription(description), cover_image_url ?? null, time_limit, passing_score ?? null, is_published, tags ?? null, show_explanation ?? null, id, allow_retake ?? null, credit_cost ?? null, cooldown_minutes ?? null, max_attempts ?? null, has_scheduled_at, scheduled_at_val, langs.language ?? null, langs.languages ?? null,
+         'cover_image_url' in body, 'passing_score' in body, 'max_attempts' in body]
       )
       invalidate(...examListKeys(exam.created_by), ...examDetailKeys(id, exam.slug))
       return result.rows[0]
@@ -472,6 +455,7 @@ export default async function examRoutes(fastify) {
   fastify.put('/exams/:id/questions/:qid', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { id, qid } = req.params
     const { content, image_url, options, correct_answer: ca2, points, order_index, explanation, question_type } = req.body ?? {}
+    const body = req.body ?? {}
     let correct_answer
 
     try {
@@ -509,15 +493,16 @@ export default async function examRoutes(fastify) {
       const result = await pool.query(
         `UPDATE questions SET
           content = COALESCE($1, content),
-          image_url = COALESCE($2, image_url),
+          image_url = CASE WHEN $11 THEN $2 ELSE image_url END,
           options = COALESCE($3, options),
           correct_answer = COALESCE($4, correct_answer),
           points = COALESCE($5, points),
           order_index = COALESCE($6, order_index),
-          explanation = COALESCE($7, explanation),
+          explanation = CASE WHEN $12 THEN $7 ELSE explanation END,
           question_type = COALESCE($8, question_type)
          WHERE id = $9 AND exam_id = $10 AND deleted_at IS NULL RETURNING *`,
-        [content, image_url ?? null, options ? JSON.stringify(options) : null, correct_answer ?? null, points, order_index, explanation ?? null, question_type ?? null, qid, id]
+        [content, image_url ?? null, options ? JSON.stringify(options) : null, correct_answer ?? null, points, order_index, explanation ?? null, question_type ?? null, qid, id,
+         'image_url' in body, 'explanation' in body]
       )
 
       if (result.rows.length === 0) {
